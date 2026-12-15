@@ -36,14 +36,14 @@
     });
   }
 
-  function showAlert(node, message, kind = "error") {
-    if (!message) {
+  function showAlert(node, htmlMessage, kind = "error") {
+    if (!htmlMessage) {
       node.classList.add("hidden");
       node.innerHTML = "";
       return;
     }
     node.className = `alert alert-${kind}`;
-    node.innerHTML = message;
+    node.innerHTML = htmlMessage;
     node.classList.remove("hidden");
   }
 
@@ -130,17 +130,22 @@
 
     if (loggedIn) {
       el("operator-name").textContent = state.operator.name;
-      el("operator-meta").textContent = `${state.operator.operator_id} • ${state.operator.username}`;
+      el("operator-meta").textContent = `${state.operator.operator_id} | ${state.operator.username}`;
     }
   }
 
   function switchTab(tabName) {
     state.activeTab = tabName;
     document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.tab === tabName);
+      const active = btn.dataset.tab === tabName;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+      btn.setAttribute("tabindex", active ? "0" : "-1");
     });
     document.querySelectorAll(".tab-panel").forEach((panel) => {
-      panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+      const active = panel.id === `tab-${tabName}`;
+      panel.classList.toggle("active", active);
+      panel.hidden = !active;
     });
   }
 
@@ -150,15 +155,15 @@
       const data = await apiFetch("/health");
       state.health = data;
       if (data.status === "healthy") {
-        pill.className = "conn-pill conn-ok";
+        pill.className = "status-chip status-ok";
         pill.textContent = "API B: Sehat";
       } else {
-        pill.className = "conn-pill conn-warn";
-        pill.textContent = "API B: Degraded (Broker)";
+        pill.className = "status-chip status-warn";
+        pill.textContent = "API B: Broker Menunggu";
       }
       renderWorkerStatus();
     } catch (_err) {
-      pill.className = "conn-pill conn-down";
+      pill.className = "status-chip status-down";
       pill.textContent = "API B: Offline";
     }
   }
@@ -179,14 +184,20 @@
     const statusLabel = rw.paused ? "PAUSED" : rw.status || "UNKNOWN";
     badge.className = `badge badge-${escapeHtml(statusLabel)}`;
     badge.textContent = statusLabel;
-    text.textContent = `Queue: ${rw.queue} • Diproses: ${rw.processed_count} • Duplikat diabaikan: ${rw.duplicate_count} • Gagal (DLQ): ${rw.failed_count}`;
+    text.textContent = `Diproses: ${rw.processed_count} | Duplikat diabaikan: ${rw.duplicate_count} | Gagal (DLQ): ${rw.failed_count}`;
     pauseBtn.disabled = Boolean(rw.paused);
     resumeBtn.disabled = !Boolean(rw.paused);
   }
 
   async function loadAssets() {
     const errBox = el("assets-error");
+    const loadingBox = el("assets-loading");
+    const emptyBox = el("assets-empty");
+    const tableWrap = el("assets-table-wrap");
+
     showAlert(errBox, "");
+    loadingBox.classList.remove("hidden");
+
     const search = el("assets-search").value.trim();
     const qs = new URLSearchParams({ limit: "100", offset: "0" });
     if (search) qs.set("search", search);
@@ -194,18 +205,27 @@
     try {
       const data = await apiFetch(`/v1/assets?${qs.toString()}`);
       state.assets = Array.isArray(data.items) ? data.items : [];
-      renderAssetsTable();
+      loadingBox.classList.add("hidden");
+      renderAssetsTable(emptyBox, tableWrap);
     } catch (err) {
+      loadingBox.classList.add("hidden");
+      tableWrap.classList.add("hidden");
+      emptyBox.classList.add("hidden");
       showAlert(errBox, escapeHtml(err.message), "error");
     }
   }
 
-  function renderAssetsTable() {
+  function renderAssetsTable(emptyBox, tableWrap) {
     const tbody = el("assets-table-body");
     if (!state.assets.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="muted center">Tidak ada data inventaris alat.</td></tr>`;
+      tableWrap.classList.add("hidden");
+      emptyBox.classList.remove("hidden");
       return;
     }
+
+    emptyBox.classList.add("hidden");
+    tableWrap.classList.remove("hidden");
+
     tbody.innerHTML = state.assets
       .map(
         (asset) => `
@@ -225,10 +245,17 @@
       .join("");
   }
 
-  async function loadOperatorLoans() {
+  async function loadOperatorLoans({ silent = false } = {}) {
     if (!state.token) return;
     const errBox = el("queue-error");
+    const loadingBox = el("queue-loading");
+    const emptyBox = el("queue-empty");
+    const tableWrap = el("queue-table-wrap");
+
     showAlert(errBox, "");
+    if (!silent && !state.loans.length) {
+      loadingBox.classList.remove("hidden");
+    }
 
     const statusFilter = el("loans-status-filter").value;
     const qs = new URLSearchParams({ limit: "100", offset: "0" });
@@ -239,10 +266,15 @@
       state.loans = Array.isArray(data.items) ? data.items : [];
       state.summary = data.summary || null;
       el("queue-count-badge").textContent = String(data.total ?? state.loans.length);
+      el("queue-polling-meta").textContent =
+        `Auto-polling aktif setiap 3 detik | Sinkron terakhir: ${new Date().toLocaleTimeString("id-ID")}`;
+
+      loadingBox.classList.add("hidden");
       renderSummaryKPIs();
-      renderQueueTable();
+      renderQueueTable(emptyBox, tableWrap);
       renderActionDetail();
     } catch (err) {
+      loadingBox.classList.add("hidden");
       showAlert(errBox, escapeHtml(err.message), "error");
     }
   }
@@ -251,17 +283,21 @@
     const s = state.summary;
     if (!s) return;
     el("kpi-asset-types").textContent = String(s.total_asset_types ?? "-");
-    el("kpi-available-units").textContent = `${s.total_available_units ?? 0} / ${s.total_stock_units ?? 0}`;
+    el("kpi-available-units").textContent = `${s.total_available_units ?? 0}/${s.total_stock_units ?? 0}`;
     el("kpi-pending-loans").textContent = String(s.loans_by_status?.PENDING_APPROVAL ?? 0);
     el("kpi-outbox-pending").textContent = String(s.pending_outbox_events ?? 0);
   }
 
-  function renderQueueTable() {
+  function renderQueueTable(emptyBox, tableWrap) {
     const tbody = el("queue-table-body");
     if (!state.loans.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="muted center">Belum ada antrean pinjaman masuk.</td></tr>`;
+      tableWrap.classList.add("hidden");
+      emptyBox.classList.remove("hidden");
       return;
     }
+
+    emptyBox.classList.add("hidden");
+    tableWrap.classList.remove("hidden");
 
     tbody.innerHTML = state.loans
       .map((loan) => {
@@ -274,7 +310,7 @@
           <tr class="${isSelected ? "selected-row" : ""}" data-tx-id="${escapeHtml(loan.transaction_id)}">
             <td class="mono">
               <strong>${escapeHtml(loan.transaction_id)}</strong>
-              <div class="muted small">v${loan.aggregate_version} • ${escapeHtml(formatDateTime(loan.updated_at))}</div>
+              <div class="muted small">v${loan.aggregate_version} | ${escapeHtml(formatDateTime(loan.updated_at))}</div>
             </td>
             <td class="mono">${escapeHtml(loan.correlation_id)}</td>
             <td>
@@ -315,7 +351,7 @@
       row.addEventListener("click", (e) => {
         if (e.target.closest("button")) return;
         state.selectedTransactionId = row.dataset.txId;
-        renderQueueTable();
+        renderQueueTable(emptyBox, tableWrap);
         renderActionDetail();
       });
     });
@@ -323,7 +359,7 @@
     tbody.querySelectorAll(".select-row-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.selectedTransactionId = btn.dataset.tx;
-        renderQueueTable();
+        renderQueueTable(emptyBox, tableWrap);
         renderActionDetail();
       });
     });
@@ -331,7 +367,7 @@
     tbody.querySelectorAll(".quick-action-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         state.selectedTransactionId = btn.dataset.tx;
-        renderQueueTable();
+        renderQueueTable(emptyBox, tableWrap);
         renderActionDetail();
         await executeLoanAction(btn.dataset.tx, btn.dataset.action);
       });
@@ -353,14 +389,14 @@
     panel.classList.remove("hidden");
 
     el("action-detail-meta").innerHTML = `
-      <div class="kv-row"><span class="kv-key">Transaction ID</span><span class="kv-val mono">${escapeHtml(loan.transaction_id)}</span></div>
-      <div class="kv-row"><span class="kv-key">Correlation ID</span><span class="kv-val mono">${escapeHtml(loan.correlation_id)}</span></div>
-      <div class="kv-row"><span class="kv-key">Status</span><span class="kv-val"><span class="badge badge-${escapeHtml(loan.status)}">${escapeHtml(loan.status)}</span> (v${loan.aggregate_version})</span></div>
-      <div class="kv-row"><span class="kv-key">Peminjam</span><span class="kv-val">${escapeHtml(loan.borrower_name)} (${escapeHtml(loan.borrower_nim)})</span></div>
-      <div class="kv-row"><span class="kv-key">Alat &amp; Jumlah</span><span class="kv-val">${escapeHtml(loan.asset_name)} • <strong>${loan.quantity} ${escapeHtml(loan.unit)}</strong></span></div>
-      <div class="kv-row"><span class="kv-key">Keperluan</span><span class="kv-val">${escapeHtml(loan.loan_purpose || "-")}</span></div>
-      <div class="kv-row"><span class="kv-key">Batas Kembali</span><span class="kv-val">${escapeHtml(formatDateTime(loan.due_at))}</span></div>
-      <div class="kv-row"><span class="kv-key">Catatan Terakhir</span><span class="kv-val">${escapeHtml(loan.notes || "-")}</span></div>
+      <div class="kv-row"><dt>Transaction ID</dt><dd class="mono">${escapeHtml(loan.transaction_id)}</dd></div>
+      <div class="kv-row"><dt>Correlation ID</dt><dd class="mono">${escapeHtml(loan.correlation_id)}</dd></div>
+      <div class="kv-row"><dt>Status</dt><dd><span class="badge badge-${escapeHtml(loan.status)}">${escapeHtml(loan.status)}</span> (v${loan.aggregate_version})</dd></div>
+      <div class="kv-row"><dt>Peminjam</dt><dd>${escapeHtml(loan.borrower_name)} (${escapeHtml(loan.borrower_nim)})</dd></div>
+      <div class="kv-row"><dt>Alat &amp; Jumlah</dt><dd>${escapeHtml(loan.asset_name)} (${loan.quantity} ${escapeHtml(loan.unit)})</dd></div>
+      <div class="kv-row"><dt>Keperluan</dt><dd>${escapeHtml(loan.loan_purpose || "-")}</dd></div>
+      <div class="kv-row"><dt>Batas Kembali</dt><dd>${escapeHtml(formatDateTime(loan.due_at))}</dd></div>
+      <div class="kv-row"><dt>Catatan</dt><dd>${escapeHtml(loan.notes || "-")}</dd></div>
     `;
 
     el("detail-approve-btn").disabled = loan.status !== "PENDING_APPROVAL";
@@ -422,10 +458,10 @@
       el("operator-action-notes").value = "";
       showAlert(
         globalBanner,
-        `Aksi <strong>${escapeHtml(action.toUpperCase())}</strong> berhasil untuk <code class="mono">${escapeHtml(res.transaction_id)}</code> &rarr; status <strong>${escapeHtml(res.status)}</strong> (v${res.aggregate_version}, sisa stok: ${res.available_stock_remaining}).`,
+        `Aksi <strong>${escapeHtml(action.toUpperCase())}</strong> berhasil untuk <code class="mono">${escapeHtml(res.transaction_id)}</code>: status <strong>${escapeHtml(res.status)}</strong> (v${res.aggregate_version}, sisa stok: ${res.available_stock_remaining}).`,
         "success"
       );
-      await Promise.all([loadOperatorLoans(), loadAssets(), checkApiHealth()]);
+      await Promise.all([loadOperatorLoans({ silent: true }), loadAssets(), checkApiHealth()]);
     } catch (err) {
       showAlert(detailErr, escapeHtml(err.message), "error");
       showAlert(globalBanner, escapeHtml(err.message), "error");
@@ -440,7 +476,7 @@
         method: "POST",
       });
       showAlert(feedback, escapeHtml(res.message), res.paused ? "warn" : "success");
-      await Promise.all([checkApiHealth(), loadOperatorLoans()]);
+      await Promise.all([checkApiHealth(), loadOperatorLoans({ silent: true })]);
     } catch (err) {
       showAlert(feedback, escapeHtml(err.message), "error");
     }
@@ -451,7 +487,7 @@
     if (!state.token) return;
     state.pollTimer = setInterval(() => {
       if (state.token) {
-        loadOperatorLoans();
+        loadOperatorLoans({ silent: true });
         checkApiHealth();
       }
     }, POLL_INTERVAL_MS);
@@ -465,8 +501,22 @@
   }
 
   function initEvents() {
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
+    const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+    tabButtons.forEach((btn, idx) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          const next = tabButtons[(idx + 1) % tabButtons.length];
+          next.focus();
+          switchTab(next.dataset.tab);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          const prev = tabButtons[(idx - 1 + tabButtons.length) % tabButtons.length];
+          prev.focus();
+          switchTab(prev.dataset.tab);
+        }
+      });
     });
 
     el("fill-demo-btn").addEventListener("click", () => {
@@ -509,8 +559,8 @@
       window.__assetTimer = setTimeout(loadAssets, 250);
     });
 
-    el("refresh-queue-btn").addEventListener("click", loadOperatorLoans);
-    el("loans-status-filter").addEventListener("change", loadOperatorLoans);
+    el("refresh-queue-btn").addEventListener("click", () => loadOperatorLoans());
+    el("loans-status-filter").addEventListener("change", () => loadOperatorLoans());
 
     el("detail-approve-btn").addEventListener("click", () => {
       if (state.selectedTransactionId) executeLoanAction(state.selectedTransactionId, "approve");

@@ -34,14 +34,14 @@
     });
   }
 
-  function showAlert(node, message, kind = "error") {
-    if (!message) {
+  function showAlert(node, htmlMessage, kind = "error") {
+    if (!htmlMessage) {
       node.classList.add("hidden");
       node.innerHTML = "";
       return;
     }
     node.className = `alert alert-${kind}`;
-    node.innerHTML = message;
+    node.innerHTML = htmlMessage;
     node.classList.remove("hidden");
   }
 
@@ -81,6 +81,10 @@
     }
 
     if (!response.ok) {
+      if (response.status === 401 && path !== "/v1/auth/login") {
+        clearSession();
+        renderAuthUI();
+      }
       const err = new Error(extractErrorMessage(body, response.status));
       err.status = response.status;
       err.payload = body;
@@ -124,17 +128,22 @@
 
     if (loggedIn) {
       el("session-name").textContent = state.student.name;
-      el("session-nim").textContent = `${state.student.nim} • ${state.student.username}`;
+      el("session-nim").textContent = `${state.student.nim} | ${state.student.username}`;
     }
   }
 
   function switchTab(tabName) {
     state.activeTab = tabName;
     document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.tab === tabName);
+      const active = btn.dataset.tab === tabName;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+      btn.setAttribute("tabindex", active ? "0" : "-1");
     });
     document.querySelectorAll(".tab-panel").forEach((panel) => {
-      panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+      const active = panel.id === `tab-${tabName}`;
+      panel.classList.toggle("active", active);
+      panel.hidden = !active;
     });
 
     if (tabName === "requests") {
@@ -152,22 +161,28 @@
     try {
       const data = await apiFetch("/health");
       if (data.status === "healthy") {
-        pill.className = "conn-pill conn-ok";
+        pill.className = "status-chip status-ok";
         pill.textContent = "API A: Sehat";
       } else {
-        pill.className = "conn-pill conn-warn";
-        pill.textContent = "API A: Degraded (Broker)";
+        pill.className = "status-chip status-warn";
+        pill.textContent = "API A: Broker Menunggu";
       }
     } catch (_err) {
-      pill.className = "conn-pill conn-down";
+      pill.className = "status-chip status-down";
       pill.textContent = "API A: Offline";
     }
   }
 
   async function loadCatalog() {
     const errorBox = el("catalog-error");
-    const listBox = el("catalog-list");
+    const loadingBox = el("catalog-loading");
+    const emptyBox = el("catalog-empty");
+    const tableWrap = el("catalog-table-wrap");
+
     showAlert(errorBox, "");
+    loadingBox.classList.remove("hidden");
+    emptyBox.classList.add("hidden");
+    tableWrap.classList.add("hidden");
 
     const search = el("catalog-search").value.trim();
     const qs = new URLSearchParams({ limit: "50", offset: "0" });
@@ -176,52 +191,63 @@
     try {
       const data = await apiFetch(`/v1/catalog?${qs.toString()}`);
       state.assets = Array.isArray(data.items) ? data.items : [];
+      loadingBox.classList.add("hidden");
       renderCatalog();
       populateAssetSelect();
     } catch (err) {
       state.assets = [];
+      loadingBox.classList.add("hidden");
       renderCatalog();
       showAlert(errorBox, escapeHtml(err.message), "error");
     }
   }
 
   function renderCatalog() {
-    const container = el("catalog-list");
+    const emptyBox = el("catalog-empty");
+    const tableWrap = el("catalog-table-wrap");
+    const tbody = el("catalog-table-body");
     const selectedId = el("loan-asset-select").value;
 
     if (!state.assets.length) {
-      container.innerHTML = `<p class="muted">Tidak ada data alat yang tersedia atau gagal memuat katalog.</p>`;
+      tableWrap.classList.add("hidden");
+      if (el("catalog-error").classList.contains("hidden")) {
+        emptyBox.classList.remove("hidden");
+      }
       return;
     }
 
-    container.innerHTML = state.assets
+    emptyBox.classList.add("hidden");
+    tableWrap.classList.remove("hidden");
+
+    tbody.innerHTML = state.assets
       .map((item) => {
         const stock = Number(item.available_stock ?? 0);
         const total = Number(item.total_stock ?? 0);
-        const stockClass = stock === 0 ? "stock-empty" : stock <= 2 ? "stock-low" : "stock-ok";
-        const selectedClass = item.asset_id === selectedId ? "selected" : "";
+        const stockClass =
+          stock === 0 ? "badge-stock-empty" : stock <= 2 ? "badge-stock-low" : "badge-stock-ok";
+        const selectedClass = item.asset_id === selectedId ? "selected-row" : "";
         return `
-          <article class="asset-card ${selectedClass}">
-            <div>
-              <div class="asset-card-top">
-                <span class="asset-code mono">${escapeHtml(item.code)}</span>
-                <span class="badge badge-${escapeHtml(item.condition)}">${escapeHtml(item.condition)}</span>
-              </div>
-              <h4 class="asset-name">${escapeHtml(item.name)}</h4>
-              <div class="asset-meta">${escapeHtml(item.category || "-")} • ${escapeHtml(item.location)}</div>
-            </div>
-            <div class="asset-card-bottom">
-              <span class="stock-chip ${stockClass}">Stok: ${stock}/${total} ${escapeHtml(item.unit || "unit")}</span>
-              <button type="button" class="btn btn-outline btn-sm select-asset-btn" data-asset-id="${escapeHtml(item.asset_id)}">
-                Pilih Alat
+          <tr class="${selectedClass}">
+            <td class="mono">${escapeHtml(item.code)}</td>
+            <td>
+              <strong>${escapeHtml(item.name)}</strong>
+              <div class="muted small">${escapeHtml(item.category || "-")} (${escapeHtml(item.asset_id)})</div>
+            </td>
+            <td>${escapeHtml(item.location)}</td>
+            <td><span class="badge badge-${escapeHtml(item.condition)}">${escapeHtml(item.condition)}</span></td>
+            <td><span class="badge ${stockClass}">${stock}/${total} ${escapeHtml(item.unit || "unit")}</span></td>
+            <td>
+              <button type="button" class="btn btn-outline btn-sm select-asset-btn"
+                data-asset-id="${escapeHtml(item.asset_id)}">
+                Pilih
               </button>
-            </div>
-          </article>
+            </td>
+          </tr>
         `;
       })
       .join("");
 
-    container.querySelectorAll(".select-asset-btn").forEach((btn) => {
+    tbody.querySelectorAll(".select-asset-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         el("loan-asset-select").value = btn.dataset.assetId;
         updateSelectedAssetPreview();
@@ -233,10 +259,10 @@
   function populateAssetSelect() {
     const select = el("loan-asset-select");
     const prev = select.value;
-    const options = [`<option value="">-- Pilih alat dari katalog --</option>`];
+    const options = [`<option value="">Pilih alat dari katalog</option>`];
     state.assets.forEach((item) => {
       options.push(
-        `<option value="${escapeHtml(item.asset_id)}">${escapeHtml(item.code)} — ${escapeHtml(item.name)} (stok: ${item.available_stock})</option>`
+        `<option value="${escapeHtml(item.asset_id)}">${escapeHtml(item.code)} : ${escapeHtml(item.name)} (stok ${item.available_stock})</option>`
       );
     });
     select.innerHTML = options.join("");
@@ -258,7 +284,7 @@
     preview.classList.remove("hidden");
     preview.innerHTML = `
       <strong>${escapeHtml(item.name)}</strong> (<span class="mono">${escapeHtml(item.asset_id)}</span>)<br />
-      Lokasi: ${escapeHtml(item.location)} • Sisa stok: <strong>${item.available_stock} ${escapeHtml(item.unit)}</strong>
+      Lokasi rak: ${escapeHtml(item.location)} | Sisa stok: <strong>${item.available_stock} ${escapeHtml(item.unit)}</strong>
     `;
   }
 
@@ -270,7 +296,7 @@
     showAlert(okBox, "");
 
     if (!state.token) {
-      showAlert(errBox, "Anda harus login sebagai mahasiswa terlebih dahulu.", "error");
+      showAlert(errBox, "Login sebagai mahasiswa diperlukan sebelum mengajukan pinjaman.", "error");
       return;
     }
 
@@ -299,7 +325,7 @@
 
     const submitBtn = el("loan-submit-btn");
     submitBtn.disabled = true;
-    submitBtn.textContent = "Memeriksa stok & mengirim...";
+    submitBtn.textContent = "Memeriksa stok gRPC...";
 
     try {
       const res = await apiFetch("/v1/loans", {
@@ -312,7 +338,7 @@
         `Pengajuan diterima (HTTP 202).<br/>
         Transaction ID: <code class="mono">${escapeHtml(res.transaction_id)}</code><br/>
         Correlation ID: <code class="mono">${escapeHtml(res.correlation_id)}</code><br/>
-        <button type="button" id="jump-detail-btn" class="btn-link">Lihat Detail &amp; Timeline Live &rarr;</button>`,
+        <button type="button" id="jump-detail-btn" class="btn btn-text">Buka Detail &amp; Timeline Pelacakan</button>`,
         "success"
       );
       el("jump-detail-btn").addEventListener("click", () => switchTab("detail"));
@@ -329,7 +355,13 @@
 
   async function loadLoans({ keepDetail = false } = {}) {
     const errBox = el("loans-error");
+    const loadingBox = el("loans-loading");
+    const emptyBox = el("loans-empty");
+    const tableWrap = el("loans-table-wrap");
+
     showAlert(errBox, "");
+    loadingBox.classList.remove("hidden");
+
     const statusFilter = el("requests-status-filter").value;
     const qs = new URLSearchParams({ limit: "100", offset: "0" });
     if (statusFilter) qs.set("status", statusFilter);
@@ -338,19 +370,27 @@
       const data = await apiFetch(`/v1/loans?${qs.toString()}`);
       state.loans = Array.isArray(data.items) ? data.items : [];
       el("requests-count-badge").textContent = String(data.total ?? state.loans.length);
-      renderLoansTable();
+      loadingBox.classList.add("hidden");
+      renderLoansTable(emptyBox, tableWrap);
       populateDetailSelect(keepDetail);
     } catch (err) {
+      loadingBox.classList.add("hidden");
+      tableWrap.classList.add("hidden");
+      emptyBox.classList.add("hidden");
       showAlert(errBox, escapeHtml(err.message), "error");
     }
   }
 
-  function renderLoansTable() {
+  function renderLoansTable(emptyBox, tableWrap) {
     const tbody = el("loans-table-body");
     if (!state.loans.length) {
-      tbody.innerHTML = `<tr><td colspan="9" class="muted center">Belum ada pengajuan pinjaman.</td></tr>`;
+      tableWrap.classList.add("hidden");
+      emptyBox.classList.remove("hidden");
       return;
     }
+
+    emptyBox.classList.add("hidden");
+    tableWrap.classList.remove("hidden");
 
     tbody.innerHTML = state.loans
       .map(
@@ -387,10 +427,10 @@
 
   function populateDetailSelect(keepDetail) {
     const select = el("detail-tx-select");
-    const options = [`<option value="">-- Pilih Transaction ID --</option>`];
+    const options = [`<option value="">Pilih Transaction ID</option>`];
     state.loans.forEach((loan) => {
       options.push(
-        `<option value="${escapeHtml(loan.transaction_id)}">${escapeHtml(loan.transaction_id)} • ${escapeHtml(loan.asset_name)} (${escapeHtml(loan.status)})</option>`
+        `<option value="${escapeHtml(loan.transaction_id)}">${escapeHtml(loan.transaction_id)} (${escapeHtml(loan.status)})</option>`
       );
     });
     select.innerHTML = options.join("");
@@ -422,46 +462,27 @@
       emptyBox.classList.add("hidden");
       contentBox.classList.remove("hidden");
       renderLoanDetail(detail);
+      el("polling-meta-text").textContent =
+        `Auto-polling aktif setiap 3 detik | Sinkron terakhir: ${new Date().toLocaleTimeString("id-ID")}`;
     } catch (err) {
       showAlert(errBox, escapeHtml(err.message), "error");
     }
   }
 
   function renderLoanDetail(detail) {
-    el("detail-meta-grid").innerHTML = `
-      <div class="meta-box">
-        <div class="meta-label">Transaction ID</div>
-        <div class="meta-value mono">${escapeHtml(detail.transaction_id)}</div>
-      </div>
-      <div class="meta-box">
-        <div class="meta-label">Correlation ID</div>
-        <div class="meta-value mono">${escapeHtml(detail.correlation_id)}</div>
-      </div>
-      <div class="meta-box">
-        <div class="meta-label">Status Terkini</div>
-        <div class="meta-value">
-          <span class="badge badge-${escapeHtml(detail.status)}">${escapeHtml(detail.status)}</span>
-          <span class="muted mono small"> (v${detail.last_aggregate_version})</span>
-        </div>
-      </div>
-      <div class="meta-box">
-        <div class="meta-label">Alat &amp; Jumlah</div>
-        <div class="meta-value">${escapeHtml(detail.asset_name)} (${detail.quantity} ${escapeHtml(detail.unit)})</div>
-      </div>
-      <div class="meta-box">
-        <div class="meta-label">Peminjam</div>
-        <div class="meta-value">${escapeHtml(detail.borrower_name)} (${escapeHtml(detail.borrower_nim)})</div>
-      </div>
-      <div class="meta-box">
-        <div class="meta-label">Keperluan</div>
-        <div class="meta-value">${escapeHtml(detail.loan_purpose)}</div>
-      </div>
+    el("detail-meta-list").innerHTML = `
+      <div class="meta-pair"><dt>Transaction ID</dt><dd class="mono">${escapeHtml(detail.transaction_id)}</dd></div>
+      <div class="meta-pair"><dt>Correlation ID</dt><dd class="mono">${escapeHtml(detail.correlation_id)}</dd></div>
+      <div class="meta-pair"><dt>Status Terkini</dt><dd><span class="badge badge-${escapeHtml(detail.status)}">${escapeHtml(detail.status)}</span> <span class="mono">(v${detail.last_aggregate_version})</span></dd></div>
+      <div class="meta-pair"><dt>Alat &amp; Jumlah</dt><dd>${escapeHtml(detail.asset_name)} (${detail.quantity} ${escapeHtml(detail.unit)})</dd></div>
+      <div class="meta-pair"><dt>Peminjam</dt><dd>${escapeHtml(detail.borrower_name)} (${escapeHtml(detail.borrower_nim)})</dd></div>
+      <div class="meta-pair"><dt>Keperluan</dt><dd>${escapeHtml(detail.loan_purpose)}</dd></div>
     `;
 
     const list = el("detail-timeline-list");
     const timeline = Array.isArray(detail.timeline) ? detail.timeline : [];
     if (!timeline.length) {
-      list.innerHTML = `<li class="muted">Belum ada riwayat event.</li>`;
+      list.innerHTML = `<li class="muted">Belum ada riwayat perubahan status.</li>`;
       return;
     }
 
@@ -479,7 +500,7 @@
             <p class="timeline-note">${escapeHtml(ev.note || "-")}</p>
             <div class="timeline-meta">
               Aktor: ${escapeHtml(ev.actor_name || "-")}
-              ${ev.event_id ? ` • Event ID: <code class="mono">${escapeHtml(ev.event_id)}</code>` : " • Pencatatan lokal App A"}
+              ${ev.event_id ? ` | Event ID: <code class="mono">${escapeHtml(ev.event_id)}</code>` : " | Pencatatan lokal Aplikasi A"}
             </div>
           </li>
         `
@@ -504,8 +525,22 @@
   }
 
   function initEvents() {
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
+    const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+    tabButtons.forEach((btn, idx) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          const next = tabButtons[(idx + 1) % tabButtons.length];
+          next.focus();
+          switchTab(next.dataset.tab);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          const prev = tabButtons[(idx - 1 + tabButtons.length) % tabButtons.length];
+          prev.focus();
+          switchTab(prev.dataset.tab);
+        }
+      });
     });
 
     el("fill-demo-btn").addEventListener("click", () => {

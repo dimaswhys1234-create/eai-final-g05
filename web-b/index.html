@@ -3,48 +3,47 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aplikasi B — Konsol Operator Inventaris Lab</title>
+  <title>Aplikasi B: Inventaris Lab (Operator) | Kelompok 5 EAI</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
-        <span class="brand-badge">APP B</span>
+        <span class="brand-code">APP-B</span>
         <div>
-          <h1>Inventaris Lab — Konsol Operator</h1>
-          <p class="subtitle">Persetujuan, Serah Terima &amp; Kontrol Worker • Kelompok 5 EAI</p>
+          <h1>Inventaris Lab: Konsol Operator</h1>
+          <p class="subtitle">Persetujuan, Serah Terima &amp; Kontrol Worker | Kelompok 5 EAI</p>
         </div>
       </div>
 
       <div class="topbar-right">
-        <div id="api-status-pill" class="conn-pill conn-checking">API B: Memeriksa...</div>
+        <div id="api-status-pill" class="status-chip status-neutral" aria-live="polite">
+          API B: Memeriksa...
+        </div>
         <div id="operator-session-bar" class="session-bar hidden">
           <div class="session-info">
             <strong id="operator-name">Operator Lab</strong>
             <span id="operator-meta" class="mono"></span>
           </div>
-          <button id="logout-btn" type="button" class="btn btn-outline btn-sm">Logout</button>
+          <button id="logout-btn" type="button" class="btn btn-outline">Logout</button>
         </div>
       </div>
     </div>
   </header>
 
   <main class="container main-content">
-    <!-- Panel Login Demo Operator -->
-    <section id="login-card" class="card login-card">
+    <section id="login-card" class="panel login-panel" aria-labelledby="login-heading">
       <div class="login-grid">
         <div>
-          <span class="eyebrow">Autentikasi Operator Lab</span>
-          <h2>Masuk sebagai Operator Aplikasi B</h2>
+          <h2 id="login-heading">Masuk Operator Inventaris Lab</h2>
           <p class="muted">
-            Aksi persetujuan pinjaman, serah terima alat, penolakan, serta jeda/lanjut worker RabbitMQ
-            dilindungi token peran <strong>Operator B</strong>.
+            Persetujuan pinjaman, serah terima alat, penolakan, serta saklar pause/resume worker
+            RabbitMQ dilindungi token peran Operator B.
           </p>
-          <div class="demo-hint">
-            <span>Akun Demo:</span>
-            <code>operator_lab</code> / <code>operator123</code>
-            <button id="fill-demo-btn" type="button" class="btn-link">Isi Otomatis</button>
+          <div class="demo-row">
+            <span>Akun demo: <code>operator_lab</code> / <code>operator123</code></span>
+            <button id="fill-demo-btn" type="button" class="btn btn-text">Isi Akun Demo</button>
           </div>
         </div>
 
@@ -58,79 +57,94 @@
             <input id="login-password" type="password" placeholder="operator123" required autocomplete="current-password" />
           </div>
           <button id="login-submit-btn" type="submit" class="btn btn-primary">Masuk Operator</button>
-          <div id="login-error" class="alert alert-error hidden"></div>
+          <div id="login-error" class="alert alert-error hidden" role="alert"></div>
         </form>
       </div>
     </section>
 
-    <!-- Konten Dashboard Operator (Terkunci sebelum login) -->
     <div id="operator-workspace" class="hidden">
-      <nav class="tabs" aria-label="Navigasi Aplikasi B">
-        <button type="button" class="tab-btn active" data-tab="overview">
-          1. Ringkasan Operasional &amp; Kontrol Worker
+      <nav class="tabs" role="tablist" aria-label="Menu Utama Aplikasi B">
+        <button id="tab-btn-overview" type="button" role="tab" aria-selected="true" aria-controls="tab-overview"
+          class="tab-btn active" data-tab="overview">
+          1. Ringkasan Inventaris &amp; Saklar Worker
         </button>
-        <button type="button" class="tab-btn" data-tab="queue">
-          2. Antrean Masuk &amp; Detail Tindakan <span id="queue-count-badge" class="tab-badge">0</span>
+        <button id="tab-btn-queue" type="button" role="tab" aria-selected="false" aria-controls="tab-queue"
+          class="tab-btn" data-tab="queue" tabindex="-1">
+          2. Antrean Masuk &amp; Detail Tindakan <span id="queue-count-badge" class="count-tag">0</span>
         </button>
       </nav>
 
-      <div id="global-action-banner" class="alert hidden"></div>
+      <div id="global-action-banner" class="alert hidden" role="status"></div>
 
-      <!-- TAB 1: Ringkasan Operasional & Kontrol Worker -->
-      <section id="tab-overview" class="tab-panel active">
-        <div class="kpi-grid">
-          <div class="card kpi-card">
-            <span class="kpi-label">Jenis Alat Terdaftar</span>
-            <strong id="kpi-asset-types" class="kpi-value">-</strong>
-          </div>
-          <div class="card kpi-card">
-            <span class="kpi-label">Total Stok Tersedia</span>
-            <strong id="kpi-available-units" class="kpi-value">-</strong>
-          </div>
-          <div class="card kpi-card">
-            <span class="kpi-label">Menunggu Persetujuan</span>
-            <strong id="kpi-pending-loans" class="kpi-value">-</strong>
-          </div>
-          <div class="card kpi-card">
-            <span class="kpi-label">Outbox Kafka Pending</span>
-            <strong id="kpi-outbox-pending" class="kpi-value">-</strong>
-          </div>
-        </div>
-
-        <div class="card worker-card">
-          <div class="worker-row">
-            <div>
-              <div class="worker-title-row">
-                <h3>Kontrol Worker RabbitMQ (<code>loan.commands.queue</code>)</h3>
-                <span id="worker-status-badge" class="badge badge-UNKNOWN">MEMERIKSA</span>
+      <!-- TAB 1: Ringkasan Inventaris & Saklar Worker -->
+      <section id="tab-overview" role="tabpanel" aria-labelledby="tab-btn-overview" class="tab-panel active">
+        <div class="overview-top-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Ringkasan Operasional</h2>
+                <p class="muted small">Metrik langsung dari SQLite Aplikasi B</p>
               </div>
-              <p id="worker-stats-text" class="muted small">
-                Memuat statistik consumer RabbitMQ...
-              </p>
+              <button id="refresh-overview-btn" type="button" class="btn btn-outline">Refresh</button>
             </div>
+            <dl class="metrics-strip">
+              <div class="metric-cell">
+                <dt>Jenis Alat</dt>
+                <dd id="kpi-asset-types">-</dd>
+              </div>
+              <div class="metric-cell">
+                <dt>Stok Tersedia</dt>
+                <dd id="kpi-available-units">-</dd>
+              </div>
+              <div class="metric-cell">
+                <dt>Menunggu Persetujuan</dt>
+                <dd id="kpi-pending-loans">-</dd>
+              </div>
+              <div class="metric-cell">
+                <dt>Outbox Kafka Pending</dt>
+                <dd id="kpi-outbox-pending">-</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Saklar Worker RabbitMQ</h2>
+                <p class="muted small">Queue: <code>loan.commands.queue</code></p>
+              </div>
+              <span id="worker-status-badge" class="badge badge-UNKNOWN">MEMERIKSA</span>
+            </div>
+            <p id="worker-stats-text" class="muted small">
+              Memuat status consumer RabbitMQ...
+            </p>
             <div class="worker-actions">
               <button id="pause-worker-btn" type="button" class="btn btn-warn">Pause Worker</button>
               <button id="resume-worker-btn" type="button" class="btn btn-primary">Resume Worker</button>
-              <button id="refresh-overview-btn" type="button" class="btn btn-outline">Refresh</button>
             </div>
+            <div id="worker-feedback" class="alert hidden" role="status"></div>
           </div>
-          <div id="worker-feedback" class="alert hidden"></div>
         </div>
 
-        <div class="card">
-          <div class="card-header">
+        <div class="panel">
+          <div class="panel-head">
             <div>
-              <h3>Ringkasan Stok Alat Lab</h3>
-              <p class="muted small">Data inventaris dari <code>GET /v1/assets</code></p>
+              <h2>Inventaris Alat Laboratorium</h2>
+              <p class="muted small">Sumber: <code>GET /v1/assets</code></p>
             </div>
-            <div class="header-actions">
-              <input id="assets-search" type="search" class="input-sm" placeholder="Cari alat/lokasi..." />
+            <div class="toolbar">
+              <label for="assets-search" class="sr-only">Cari alat atau lokasi rak</label>
+              <input id="assets-search" type="search" placeholder="Cari kode, nama, atau lokasi..." />
             </div>
           </div>
 
-          <div id="assets-error" class="alert alert-error hidden"></div>
+          <div id="assets-error" class="alert alert-error hidden" role="alert"></div>
+          <div id="assets-loading" class="state-box">Memuat data inventaris alat lab...</div>
+          <div id="assets-empty" class="state-box hidden">
+            Tidak ada alat yang cocok dengan kata kunci pencarian.
+          </div>
 
-          <div class="table-wrap">
+          <div id="assets-table-wrap" class="table-wrap hidden">
             <table class="data-table">
               <thead>
                 <tr>
@@ -142,43 +156,43 @@
                   <th>Stok Tersedia</th>
                 </tr>
               </thead>
-              <tbody id="assets-table-body">
-                <tr>
-                  <td colspan="6" class="muted center">Memuat data inventaris...</td>
-                </tr>
-              </tbody>
+              <tbody id="assets-table-body"></tbody>
             </table>
           </div>
         </div>
       </section>
 
       <!-- TAB 2: Antrean Masuk & Detail Tindakan -->
-      <section id="tab-queue" class="tab-panel">
+      <section id="tab-queue" role="tabpanel" aria-labelledby="tab-btn-queue" class="tab-panel" hidden>
         <div class="queue-layout">
-          <div class="card">
-            <div class="card-header">
+          <div class="panel">
+            <div class="panel-head">
               <div>
-                <h3>Antrean Peminjaman Masuk</h3>
-                <p class="muted small">
-                  <span class="polling-dot"></span>
-                  Auto-polling setiap 3 detik (<code>GET /v1/operator/loans</code>)
+                <h2>Antrean Peminjaman Masuk</h2>
+                <p id="queue-polling-meta" class="muted small">
+                  Auto-polling aktif setiap 3 detik (<code>GET /v1/operator/loans</code>)
                 </p>
               </div>
-              <div class="header-actions">
-                <select id="loans-status-filter" class="input-sm">
+              <div class="toolbar">
+                <label for="loans-status-filter" class="sr-only">Filter status antrean</label>
+                <select id="loans-status-filter">
                   <option value="">Semua Status</option>
                   <option value="PENDING_APPROVAL">PENDING_APPROVAL</option>
                   <option value="APPROVED">APPROVED</option>
                   <option value="HANDED_OVER">HANDED_OVER</option>
                   <option value="REJECTED">REJECTED</option>
                 </select>
-                <button id="refresh-queue-btn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+                <button id="refresh-queue-btn" type="button" class="btn btn-outline">Refresh</button>
               </div>
             </div>
 
-            <div id="queue-error" class="alert alert-error hidden"></div>
+            <div id="queue-error" class="alert alert-error hidden" role="alert"></div>
+            <div id="queue-loading" class="state-box">Memuat antrean peminjaman...</div>
+            <div id="queue-empty" class="state-box hidden">
+              Belum ada permintaan peminjaman masuk. Pengajuan baru dari Aplikasi A akan muncul otomatis di sini.
+            </div>
 
-            <div class="table-wrap">
+            <div id="queue-table-wrap" class="table-wrap hidden">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -187,46 +201,42 @@
                     <th>Peminjam</th>
                     <th>Alat &amp; Jumlah</th>
                     <th>Status</th>
-                    <th>Tindakan Cepat</th>
+                    <th>Tindakan</th>
                   </tr>
                 </thead>
-                <tbody id="queue-table-body">
-                  <tr>
-                    <td colspan="6" class="muted center">Memuat antrean peminjaman...</td>
-                  </tr>
-                </tbody>
+                <tbody id="queue-table-body"></tbody>
               </table>
             </div>
           </div>
 
-          <aside class="card sticky-card">
-            <div class="card-header">
+          <aside class="panel workbench-panel" aria-labelledby="action-detail-heading">
+            <div class="panel-head">
               <div>
-                <h3>Detail Tindakan Operator</h3>
-                <p class="muted small">Pilih baris antrean untuk inspeksi &amp; tindakan detail</p>
+                <h2 id="action-detail-heading">Detail Tindakan Operator</h2>
+                <p class="muted small">Pilih baris antrean untuk inspeksi atau catatan</p>
               </div>
             </div>
 
-            <div id="action-detail-empty" class="empty-state">
-              Belum ada transaksi dipilih. Klik salah satu pinjaman di antrean masuk.
+            <div id="action-detail-empty" class="state-box">
+              Belum ada transaksi dipilih. Klik salah satu baris di antrean masuk.
             </div>
 
             <div id="action-detail-panel" class="hidden">
-              <div id="action-detail-meta" class="detail-kv"></div>
+              <dl id="action-detail-meta" class="detail-kv"></dl>
 
-              <div class="stack-form" style="margin-top: 14px;">
+              <div class="stack-form">
                 <div class="form-group">
                   <label for="operator-action-notes">Catatan / Alasan Operator</label>
                   <textarea id="operator-action-notes" rows="2" maxlength="500"
-                    placeholder="Mis. Alat lengkap dicek atau alasan penolakan..."></textarea>
+                    placeholder="Contoh: Alat lengkap dicek atau alasan penolakan"></textarea>
                 </div>
 
-                <label class="checkbox-row">
+                <label class="checkbox-row" for="handover-verified-checkbox">
                   <input id="handover-verified-checkbox" type="checkbox" checked />
-                  <span>Identitas peminjam &amp; kartu mahasiswa terverifikasi (untuk Handover)</span>
+                  <span>Identitas peminjam terverifikasi (wajib untuk Handover)</span>
                 </label>
 
-                <div id="detail-action-error" class="alert alert-error hidden"></div>
+                <div id="detail-action-error" class="alert alert-error hidden" role="alert"></div>
 
                 <div class="action-btn-group">
                   <button id="detail-approve-btn" type="button" class="btn btn-primary">Approve</button>
@@ -240,6 +250,10 @@
       </section>
     </div>
   </main>
+
+  <footer class="container page-footer">
+    <span>Aplikasi B (Inventaris Lab) | Port 3001 ke API 8002</span>
+  </footer>
 
   <script src="app.js"></script>
 </body>
