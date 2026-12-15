@@ -94,22 +94,33 @@ services:
   #   networks:
   #     - eai-net
 
-  # app-b:
-  #   build:
-  #     context: ./app-b
-  #   container_name: eai-app-b
-  #   restart: unless-stopped
-  #   env_file:
-  #     - .env
-  #   ports:
-  #     - "${APP_B_PORT:-8002}:8002"
-  #   depends_on:
-  #     rabbitmq:
-  #       condition: service_healthy
-  #     kafka:
-  #       condition: service_healthy
-  #   networks:
-  #     - eai-net
+  app-b:
+    build:
+      context: ./app-b
+    container_name: eai-app-b
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_B_DB_PATH: /data/app_b.db
+    ports:
+      - "127.0.0.1:${APP_B_PORT:-8002}:8002"
+      - "127.0.0.1:${APP_B_GRPC_PORT:-50051}:50051"
+    volumes:
+      - app-b-data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - eai-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   # web-a:
   #   build:
@@ -149,3 +160,5 @@ volumes:
     name: eai-rabbitmq-data
   kafka_data:
     name: eai-kafka-data
+  app-b-data:
+    name: eai-app-b-data
