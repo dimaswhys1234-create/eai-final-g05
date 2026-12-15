@@ -11,7 +11,6 @@ Proyek ini merupakan implementasi integrasi aplikasi enterprise (*Enterprise App
 
 | NIM | Nama Lengkap |
 | :--- | :--- |
-| `2413000013` | Nazar Rifa Anggara |
 | `2413000012` | Dimas Wahyu Saputra |
 | `2413000008` | Annisa Nur Rahma |
 

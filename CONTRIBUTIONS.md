@@ -1,18 +1,18 @@
-# Pembagian Tugas Awal — Kelompok 5
+# Pembagian Tugas — Kelompok 5
 
-Dokumen ini mencatat rencana pembagian tugas awal untuk proyek **Final Project EAI: Peminjaman Alat Lab (Aplikasi A) dan Inventaris Lab (Aplikasi B)**. Pembagian dapat disesuaikan kembali seiring perkembangan implementasi dan integrasi sistem.
+Dokumen ini mencatat pembagian peran dan tanggung jawab anggota Kelompok 5 untuk proyek **Final Project EAI: Peminjaman Alat Lab (Aplikasi A) dan Inventaris Lab (Aplikasi B)**.
 
-## Tabel Pembagian Tugas Awal
+## Tabel Pembagian Tugas
 
-| NIM | Nama Anggota | Fokus & Peran Awal | Area Kerja / Direktori | Rincian Tugas Awal |
+| NIM | Nama Anggota | Peran & Fokus | Area Kerja / Direktori | Rincian Tugas |
 | :--- | :--- | :--- | :--- | :--- |
-| `2413000013` | **Nazar Rifa Anggara** | Arsitektur Integrasi, Kontrak Data, & Pengujian | `contracts/`, `tests/`, `docs/` | - Menyusun desain arsitektur integrasi (sinkron & asinkron)<br>- Mendefinisikan kontrak API & skema event/message (RabbitMQ & Kafka)<br>- Menyiapkan kerangka pengujian integrasi antar Aplikasi A & B serta dokumentasi teknis |
-| `2413000012` | **Dimas Wahyu Saputra** | Aplikasi A — Peminjaman Alat Lab | `app-a/`, `web-a/` | - Merancang dan mengembangkan layanan API Peminjaman Alat Lab (`app-a`, port `8001`)<br>- Membangun antarmuka pengguna Peminjaman Alat Lab (`web-a`, port `3000`)<br>- Mengintegrasikan alur pengajuan/pengembalian alat dengan broker & Aplikasi B |
-| `2413000008` | **Annisa Nur Rahma** | Aplikasi B — Inventaris Lab | `app-b/`, `web-b/` | - Merancang dan mengembangkan layanan API Inventaris Lab (`app-b`, port `8002`)<br>- Membangun antarmuka pengguna Inventaris Lab (`web-b`, port `3001`)<br>- Mengelola sinkronisasi stok, status alat, serta konsumsi/publikasi event inventaris |
+| `2413000012` | **Dimas Wahyu Saputra** | Peran Utama Sistem & Full-Stack Coding | `contracts/`, `app-a/`, `app-b/`, `web-a/`, `web-b/`, `compose.yaml`, `.env.example` | - Merancang arsitektur integrasi dan kontrak komunikasi (`contracts/openapi-app-b.yaml`, `contracts/inventory.proto`, `contracts/messaging-contracts.md`)<br>- Mengembangkan seluruh kode backend & worker (`app-a/`, `app-b/`) termasuk REST API, gRPC server/client, RabbitMQ outbox/consumer/retry/dead-letter, dan Kafka dispatcher/consumer<br>- Mengembangkan antarmuka pengguna frontend (`web-a/`, `web-b/`) serta konfigurasi orkestrasi lokal (`compose.yaml`, `.env.example`) |
+| `2413000008` | **Annisa Nur Rahma** | Pengujian Sistem (Testing), Reproduksibilitas, & Video Demo (3–5 Menit) | `tests/`, `docs/reproducibility.md`, `README.md` | - Menyusun dan menjalankan pengujian otomatis unit, kontrak, dan integrasi broker (`tests/`)<br>- Melakukan pengujian *fresh clone* pada folder bersih serta mencatat hasil skenario *happy path*, skenario kegagalan, dan *Kafka replay* di dokumentasi (`docs/reproducibility.md`, `README.md`)<br>- Menyiapkan dan merekam video demo sistem terintegrasi berdurasi 3–5 menit beserta penjelasan alur transaksi dan skenario kegagalan |
 
 ---
 
-## Catatan Kolaborasi
+## Catatan Kesiapan Demo & Kolaborasi
 
-- Setiap perubahan kontrak integrasi di folder `contracts/` disepakati bersama sebelum diimplementasikan di `app-a/` dan `app-b/`.
+- Sesuai aturan proyek, **setiap anggota tetap memahami dan siap menjelaskan satu API, satu pesan (command/event), serta satu bukti pengujian saat sesi demo**.
+- Setiap perubahan kontrak integrasi di folder `contracts/` disepakati bersama sebelum diimplementasikan dan diuji ulang.
 - Gunakan konfigurasi lokal berdasarkan `.env.example` dan pastikan file `.env` tidak ikut ter-commit ke repositori.
