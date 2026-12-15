@@ -1,0 +1,507 @@
+openapi: 3.0.3
+info:
+  title: Aplikasi B — Inventaris Lab API
+  version: 1.0.0
+  description: >
+    Spesifikasi REST API untuk Aplikasi B (Inventaris Lab) pada proyek Final Project EAI Kelompok 5.
+    Menyediakan endpoint katalog alat laboratorium serta endpoint operator untuk menyetujui dan
+    menyerahkan peminjaman alat lab dari Aplikasi A.
+  contact:
+    name: Kelompok 5 EAI
+
+servers:
+  - url: http://localhost:8002
+    description: Server pengembangan lokal Aplikasi B (Inventaris Lab)
+
+tags:
+  - name: Assets
+    description: Operasi pembacaan daftar dan ketersediaan alat laboratorium
+  - name: Operator Loans
+    description: Operasi operator lab untuk persetujuan dan serah terima peminjaman alat
+
+paths:
+  /v1/assets:
+    get:
+      tags:
+        - Assets
+      summary: Ambil daftar alat laboratorium
+      description: >
+        Mengembalikan daftar alat laboratorium yang terdaftar di Inventaris Lab beserta
+        jumlah stok tersedia, kondisi alat, dan lokasi penyimpanan.
+      operationId: listAssets
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: ID korelasi opsional untuk pelacakan permintaan lintas layanan.
+          schema:
+            type: string
+            format: uuid
+        - name: search
+          in: query
+          required: false
+          description: Kata kunci pencarian berdasarkan kode atau nama alat.
+          schema:
+            type: string
+            example: mikroskop
+        - name: condition
+          in: query
+          required: false
+          description: Filter berdasarkan kondisi alat.
+          schema:
+            $ref: '#/components/schemas/AssetCondition'
+        - name: location
+          in: query
+          required: false
+          description: Filter berdasarkan lokasi laboratorium/rak penyimpanan.
+          schema:
+            type: string
+            example: Lab Mikrobiologi - Rak A1
+        - name: available_only
+          in: query
+          required: false
+          description: Jika true, hanya menampilkan alat dengan available_stock > 0.
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          required: false
+          description: Jumlah maksimal data per halaman.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          required: false
+          description: Offset paginasi.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Daftar alat laboratorium berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetListResponse'
+              example:
+                total: 2
+                limit: 20
+                offset: 0
+                items:
+                  - asset_id: AST-001
+                    code: LAB-MIC-01
+                    name: Mikroskop Binokuler Olympus CX23
+                    category: Optik
+                    total_stock: 10
+                    available_stock: 7
+                    unit: unit
+                    condition: GOOD
+                    location: Lab Biologi Dasar - Lemari A2
+                    updated_at: '2026-12-15T10:30:00+07:00'
+                  - asset_id: AST-002
+                    code: LAB-OSC-02
+                    name: Osiloskop Digital Rigol DS1054Z
+                    category: Elektronika
+                    total_stock: 5
+                    available_stock: 4
+                    unit: unit
+                    condition: GOOD
+                    location: Lab Elektronika - Rak B1
+                    updated_at: '2026-12-15T09:15:00+07:00'
+        '400':
+          description: Parameter query tidak valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Kesalahan internal pada server Inventaris Lab.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/operator/loans/{transaction_id}/approve:
+    post:
+      tags:
+        - Operator Loans
+      summary: Persetujuan peminjaman alat oleh operator lab
+      description: >
+        Digunakan oleh operator Inventaris Lab untuk menyetujui (atau menolak) transaksi
+        peminjaman alat dari Aplikasi A. Saat disetujui, stok tersedia akan dikurangi/direservasi
+        dan Aplikasi B mempublikasikan event `loan.status.changed` ke Kafka.
+      operationId: approveLoanByOperator
+      parameters:
+        - name: transaction_id
+          in: path
+          required: true
+          description: ID unik transaksi peminjaman dari Aplikasi A.
+          schema:
+            type: string
+            example: TXN-20261215-0001
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: ID korelasi untuk pelacakan end-to-end.
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Kunci idempotensi agar permintaan ulang tidak memotong stok dua kali.
+          schema:
+            type: string
+            example: approve-TXN-20261215-0001-v2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorApproveLoanRequest'
+            example:
+              operator_id: OPR-101
+              operator_name: Siti Aminah
+              decision: APPROVED
+              handover_immediately: false
+              notes: Alat dicek lengkap dan siap diambil di loket Lab Biologi.
+      responses:
+        '200':
+          description: Keputusan persetujuan peminjaman berhasil diproses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorLoanActionResponse'
+              example:
+                transaction_id: TXN-20261215-0001
+                asset_id: AST-001
+                quantity: 2
+                status: APPROVED
+                aggregate_version: 2
+                available_stock_remaining: 5
+                operator_id: OPR-101
+                correlation_id: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+                occurred_at: '2026-12-15T12:12:00+07:00'
+                message: Peminjaman disetujui dan stok berhasil direservasi.
+        '400':
+          description: Payload permintaan tidak valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Transaksi peminjaman atau alat tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Konflik status transaksi atau stok tersedia tidak mencukupi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/operator/loans/{transaction_id}/handover:
+    post:
+      tags:
+        - Operator Loans
+      summary: Konfirmasi penyerahan fisik alat kepada peminjam
+      description: >
+        Digunakan oleh operator Inventaris Lab saat alat secara fisik diserahkan kepada peminjam.
+        Mengubah status peminjaman menjadi `HANDED_OVER` dan mempublikasikan event
+        `loan.status.changed` ke Kafka.
+      operationId: handoverLoanByOperator
+      parameters:
+        - name: transaction_id
+          in: path
+          required: true
+          description: ID unik transaksi peminjaman.
+          schema:
+            type: string
+            example: TXN-20261215-0001
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          description: ID korelasi untuk pelacakan end-to-end.
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Kunci idempotensi untuk mencegah duplikasi pencatatan serah terima.
+          schema:
+            type: string
+            example: handover-TXN-20261215-0001-v3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorHandoverLoanRequest'
+            example:
+              operator_id: OPR-101
+              operator_name: Siti Aminah
+              condition_at_handover: GOOD
+              borrower_identity_verified: true
+              notes: Kartu mahasiswa terverifikasi; kabel daya dan lensa lengkap.
+      responses:
+        '200':
+          description: Penyerahan alat berhasil dicatat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorLoanActionResponse'
+              example:
+                transaction_id: TXN-20261215-0001
+                asset_id: AST-001
+                quantity: 2
+                status: HANDED_OVER
+                aggregate_version: 3
+                available_stock_remaining: 5
+                operator_id: OPR-101
+                correlation_id: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+                occurred_at: '2026-12-15T12:20:00+07:00'
+                message: Alat lab telah diserahkan kepada peminjam.
+        '400':
+          description: Payload permintaan tidak valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Transaksi peminjaman tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Transaksi belum disetujui atau sudah pernah diserahkan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    AssetCondition:
+      type: string
+      description: Kondisi fisik alat laboratorium.
+      enum:
+        - GOOD
+        - FAIR
+        - MAINTENANCE
+        - DAMAGED
+
+    LoanStatus:
+      type: string
+      description: Status siklus hidup peminjaman alat di sisi Inventaris Lab.
+      enum:
+        - PENDING_APPROVAL
+        - APPROVED
+        - HANDED_OVER
+        - REJECTED
+        - RETURNED
+        - FAILED
+
+    Asset:
+      type: object
+      required:
+        - asset_id
+        - code
+        - name
+        - total_stock
+        - available_stock
+        - unit
+        - condition
+        - location
+        - updated_at
+      properties:
+        asset_id:
+          type: string
+          example: AST-001
+        code:
+          type: string
+          example: LAB-MIC-01
+        name:
+          type: string
+          example: Mikroskop Binokuler Olympus CX23
+        category:
+          type: string
+          example: Optik
+        total_stock:
+          type: integer
+          minimum: 0
+          example: 10
+        available_stock:
+          type: integer
+          minimum: 0
+          example: 7
+        unit:
+          type: string
+          example: unit
+        condition:
+          $ref: '#/components/schemas/AssetCondition'
+        location:
+          type: string
+          example: Lab Biologi Dasar - Lemari A2
+        updated_at:
+          type: string
+          format: date-time
+          description: Waktu pembaruan terakhir dalam format ISO-8601 berzona waktu.
+          example: '2026-12-15T10:30:00+07:00'
+
+    AssetListResponse:
+      type: object
+      required:
+        - total
+        - limit
+        - offset
+        - items
+      properties:
+        total:
+          type: integer
+          minimum: 0
+          example: 2
+        limit:
+          type: integer
+          minimum: 1
+          example: 20
+        offset:
+          type: integer
+          minimum: 0
+          example: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+
+    OperatorApproveLoanRequest:
+      type: object
+      required:
+        - operator_id
+        - decision
+      properties:
+        operator_id:
+          type: string
+          example: OPR-101
+        operator_name:
+          type: string
+          example: Siti Aminah
+        decision:
+          type: string
+          description: Keputusan operator terhadap permohonan peminjaman.
+          enum:
+            - APPROVED
+            - REJECTED
+        handover_immediately:
+          type: boolean
+          default: false
+          description: >
+            Jika true dan decision adalah APPROVED, status langsung berlanjut ke HANDED_OVER
+            dalam satu aksi serah terima di loket lab.
+        notes:
+          type: string
+          maxLength: 500
+          example: Alat dicek lengkap dan siap diambil di loket Lab Biologi.
+
+    OperatorHandoverLoanRequest:
+      type: object
+      required:
+        - operator_id
+        - borrower_identity_verified
+      properties:
+        operator_id:
+          type: string
+          example: OPR-101
+        operator_name:
+          type: string
+          example: Siti Aminah
+        condition_at_handover:
+          $ref: '#/components/schemas/AssetCondition'
+        borrower_identity_verified:
+          type: boolean
+          description: Menandakan identitas peminjam telah diverifikasi oleh operator.
+          example: true
+        notes:
+          type: string
+          maxLength: 500
+          example: Kartu mahasiswa terverifikasi; kelengkapan alat sesuai.
+
+    OperatorLoanActionResponse:
+      type: object
+      required:
+        - transaction_id
+        - asset_id
+        - quantity
+        - status
+        - aggregate_version
+        - available_stock_remaining
+        - operator_id
+        - correlation_id
+        - occurred_at
+        - message
+      properties:
+        transaction_id:
+          type: string
+          example: TXN-20261215-0001
+        asset_id:
+          type: string
+          example: AST-001
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+        status:
+          $ref: '#/components/schemas/LoanStatus'
+        aggregate_version:
+          type: integer
+          minimum: 1
+          example: 2
+        available_stock_remaining:
+          type: integer
+          minimum: 0
+          example: 5
+        operator_id:
+          type: string
+          example: OPR-101
+        correlation_id:
+          type: string
+          format: uuid
+          example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+        occurred_at:
+          type: string
+          format: date-time
+          description: Waktu aksi terjadi dalam format ISO-8601 berzona waktu.
+          example: '2026-12-15T12:12:00+07:00'
+        message:
+          type: string
+          example: Peminjaman disetujui dan stok berhasil direservasi.
+
+    ErrorResponse:
+      type: object
+      required:
+        - error_code
+        - message
+        - occurred_at
+      properties:
+        error_code:
+          type: string
+          example: INSUFFICIENT_STOCK
+        message:
+          type: string
+          example: Stok tersedia alat AST-001 tidak mencukupi untuk jumlah yang diminta.
+        correlation_id:
+          type: string
+          format: uuid
+          example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+        occurred_at:
+          type: string
+          format: date-time
+          example: '2026-12-15T12:12:00+07:00'

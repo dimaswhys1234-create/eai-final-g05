@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package eai.g05.inventory.v1;
+
+// Layanan gRPC milik Aplikasi B (Inventaris Lab) untuk pemeriksaan
+// ketersediaan stok alat laboratorium secara sinkron oleh Aplikasi A.
+service InventoryService {
+  // Memeriksa apakah alat lab dengan `asset_id` tersedia sejumlah `quantity`.
+  rpc CheckAssetAvailability (CheckAssetAvailabilityRequest) returns (CheckAssetAvailabilityResponse);
+}
+
+// Payload permintaan pengecekan ketersediaan alat lab.
+message CheckAssetAvailabilityRequest {
+  // Identifier unik alat laboratorium pada Inventaris Lab (mis. "AST-001").
+  string asset_id = 1;
+
+  // Jumlah unit alat yang ingin dipinjam (harus bernilai >= 1).
+  int32 quantity = 2;
+}
+
+// Payload respons pengecekan ketersediaan alat lab.
+message CheckAssetAvailabilityResponse {
+  // Bernilai true apabila alat ditemukan, kondisi layak pinjam, dan available_stock >= quantity.
+  bool available = 1;
+
+  // Jumlah stok alat yang saat ini tersedia untuk dipinjam.
+  int32 available_stock = 2;
+
+  // Pesan penjelasan status ketersediaan (atau alasan jika tidak tersedia / tidak valid).
+  string message = 3;
+}
