@@ -135,33 +135,41 @@ services:
       retries: 5
       start_period: 15s
 
-  # web-a:
-  #   build:
-  #     context: ./web-a
-  #   container_name: eai-web-a
-  #   restart: unless-stopped
-  #   env_file:
-  #     - .env
-  #   ports:
-  #     - "${WEB_A_PORT:-3000}:3000"
-  #   depends_on:
-  #     - app-a
-  #   networks:
-  #     - eai-net
+  web-a:
+    build:
+      context: ./web-a
+    container_name: eai-web-a
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_A_PORT:-3000}:80"
+    depends_on:
+      app-a:
+        condition: service_healthy
+    networks:
+      - eai-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
-  # web-b:
-  #   build:
-  #     context: ./web-b
-  #   container_name: eai-web-b
-  #   restart: unless-stopped
-  #   env_file:
-  #     - .env
-  #   ports:
-  #     - "${WEB_B_PORT:-3001}:3001"
-  #   depends_on:
-  #     - app-b
-  #   networks:
-  #     - eai-net
+  web-b:
+    build:
+      context: ./web-b
+    container_name: eai-web-b
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_B_PORT:-3001}:80"
+    depends_on:
+      app-b:
+        condition: service_healthy
+    networks:
+      - eai-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
 networks:
   eai-net:

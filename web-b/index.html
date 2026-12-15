@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aplikasi B — Konsol Operator Inventaris Lab</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">APP B</span>
+        <div>
+          <h1>Inventaris Lab — Konsol Operator</h1>
+          <p class="subtitle">Persetujuan, Serah Terima &amp; Kontrol Worker • Kelompok 5 EAI</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div id="api-status-pill" class="conn-pill conn-checking">API B: Memeriksa...</div>
+        <div id="operator-session-bar" class="session-bar hidden">
+          <div class="session-info">
+            <strong id="operator-name">Operator Lab</strong>
+            <span id="operator-meta" class="mono"></span>
+          </div>
+          <button id="logout-btn" type="button" class="btn btn-outline btn-sm">Logout</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Panel Login Demo Operator -->
+    <section id="login-card" class="card login-card">
+      <div class="login-grid">
+        <div>
+          <span class="eyebrow">Autentikasi Operator Lab</span>
+          <h2>Masuk sebagai Operator Aplikasi B</h2>
+          <p class="muted">
+            Aksi persetujuan pinjaman, serah terima alat, penolakan, serta jeda/lanjut worker RabbitMQ
+            dilindungi token peran <strong>Operator B</strong>.
+          </p>
+          <div class="demo-hint">
+            <span>Akun Demo:</span>
+            <code>operator_lab</code> / <code>operator123</code>
+            <button id="fill-demo-btn" type="button" class="btn-link">Isi Otomatis</button>
+          </div>
+        </div>
+
+        <form id="login-form" class="login-form">
+          <div class="form-group">
+            <label for="login-username">Username Operator</label>
+            <input id="login-username" type="text" placeholder="operator_lab" required autocomplete="username" />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input id="login-password" type="password" placeholder="operator123" required autocomplete="current-password" />
+          </div>
+          <button id="login-submit-btn" type="submit" class="btn btn-primary">Masuk Operator</button>
+          <div id="login-error" class="alert alert-error hidden"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Konten Dashboard Operator (Terkunci sebelum login) -->
+    <div id="operator-workspace" class="hidden">
+      <nav class="tabs" aria-label="Navigasi Aplikasi B">
+        <button type="button" class="tab-btn active" data-tab="overview">
+          1. Ringkasan Operasional &amp; Kontrol Worker
+        </button>
+        <button type="button" class="tab-btn" data-tab="queue">
+          2. Antrean Masuk &amp; Detail Tindakan <span id="queue-count-badge" class="tab-badge">0</span>
+        </button>
+      </nav>
+
+      <div id="global-action-banner" class="alert hidden"></div>
+
+      <!-- TAB 1: Ringkasan Operasional & Kontrol Worker -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="kpi-label">Jenis Alat Terdaftar</span>
+            <strong id="kpi-asset-types" class="kpi-value">-</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Total Stok Tersedia</span>
+            <strong id="kpi-available-units" class="kpi-value">-</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Menunggu Persetujuan</span>
+            <strong id="kpi-pending-loans" class="kpi-value">-</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Outbox Kafka Pending</span>
+            <strong id="kpi-outbox-pending" class="kpi-value">-</strong>
+          </div>
+        </div>
+
+        <div class="card worker-card">
+          <div class="worker-row">
+            <div>
+              <div class="worker-title-row">
+                <h3>Kontrol Worker RabbitMQ (<code>loan.commands.queue</code>)</h3>
+                <span id="worker-status-badge" class="badge badge-UNKNOWN">MEMERIKSA</span>
+              </div>
+              <p id="worker-stats-text" class="muted small">
+                Memuat statistik consumer RabbitMQ...
+              </p>
+            </div>
+            <div class="worker-actions">
+              <button id="pause-worker-btn" type="button" class="btn btn-warn">Pause Worker</button>
+              <button id="resume-worker-btn" type="button" class="btn btn-primary">Resume Worker</button>
+              <button id="refresh-overview-btn" type="button" class="btn btn-outline">Refresh</button>
+            </div>
+          </div>
+          <div id="worker-feedback" class="alert hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Ringkasan Stok Alat Lab</h3>
+              <p class="muted small">Data inventaris dari <code>GET /v1/assets</code></p>
+            </div>
+            <div class="header-actions">
+              <input id="assets-search" type="search" class="input-sm" placeholder="Cari alat/lokasi..." />
+            </div>
+          </div>
+
+          <div id="assets-error" class="alert alert-error hidden"></div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Kode</th>
+                  <th>Nama Alat</th>
+                  <th>Kategori</th>
+                  <th>Lokasi Rak</th>
+                  <th>Kondisi</th>
+                  <th>Stok Tersedia</th>
+                </tr>
+              </thead>
+              <tbody id="assets-table-body">
+                <tr>
+                  <td colspan="6" class="muted center">Memuat data inventaris...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Antrean Masuk & Detail Tindakan -->
+      <section id="tab-queue" class="tab-panel">
+        <div class="queue-layout">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Antrean Peminjaman Masuk</h3>
+                <p class="muted small">
+                  <span class="polling-dot"></span>
+                  Auto-polling setiap 3 detik (<code>GET /v1/operator/loans</code>)
+                </p>
+              </div>
+              <div class="header-actions">
+                <select id="loans-status-filter" class="input-sm">
+                  <option value="">Semua Status</option>
+                  <option value="PENDING_APPROVAL">PENDING_APPROVAL</option>
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="HANDED_OVER">HANDED_OVER</option>
+                  <option value="REJECTED">REJECTED</option>
+                </select>
+                <button id="refresh-queue-btn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+              </div>
+            </div>
+
+            <div id="queue-error" class="alert alert-error hidden"></div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Transaction ID</th>
+                    <th>Correlation ID</th>
+                    <th>Peminjam</th>
+                    <th>Alat &amp; Jumlah</th>
+                    <th>Status</th>
+                    <th>Tindakan Cepat</th>
+                  </tr>
+                </thead>
+                <tbody id="queue-table-body">
+                  <tr>
+                    <td colspan="6" class="muted center">Memuat antrean peminjaman...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="card sticky-card">
+            <div class="card-header">
+              <div>
+                <h3>Detail Tindakan Operator</h3>
+                <p class="muted small">Pilih baris antrean untuk inspeksi &amp; tindakan detail</p>
+              </div>
+            </div>
+
+            <div id="action-detail-empty" class="empty-state">
+              Belum ada transaksi dipilih. Klik salah satu pinjaman di antrean masuk.
+            </div>
+
+            <div id="action-detail-panel" class="hidden">
+              <div id="action-detail-meta" class="detail-kv"></div>
+
+              <div class="stack-form" style="margin-top: 14px;">
+                <div class="form-group">
+                  <label for="operator-action-notes">Catatan / Alasan Operator</label>
+                  <textarea id="operator-action-notes" rows="2" maxlength="500"
+                    placeholder="Mis. Alat lengkap dicek atau alasan penolakan..."></textarea>
+                </div>
+
+                <label class="checkbox-row">
+                  <input id="handover-verified-checkbox" type="checkbox" checked />
+                  <span>Identitas peminjam &amp; kartu mahasiswa terverifikasi (untuk Handover)</span>
+                </label>
+
+                <div id="detail-action-error" class="alert alert-error hidden"></div>
+
+                <div class="action-btn-group">
+                  <button id="detail-approve-btn" type="button" class="btn btn-primary">Approve</button>
+                  <button id="detail-handover-btn" type="button" class="btn btn-info">Handover (Serahkan)</button>
+                  <button id="detail-reject-btn" type="button" class="btn btn-danger">Reject</button>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

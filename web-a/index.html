@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aplikasi A — Peminjaman Alat Lab</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">APP A</span>
+        <div>
+          <h1>Peminjaman Alat Lab</h1>
+          <p class="subtitle">Portal Mahasiswa • Kelompok 5 EAI</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div id="api-status-pill" class="conn-pill conn-checking">API A: Memeriksa...</div>
+        <div id="user-session-bar" class="session-bar hidden">
+          <div class="session-info">
+            <strong id="session-name">Mahasiswa</strong>
+            <span id="session-nim" class="mono"></span>
+          </div>
+          <button id="logout-btn" type="button" class="btn btn-outline btn-sm">Logout</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Panel Login Demo Mahasiswa -->
+    <section id="login-card" class="card login-card">
+      <div class="login-grid">
+        <div>
+          <span class="eyebrow">Autentikasi Demo Mahasiswa</span>
+          <h2>Masuk untuk Mengajukan Peminjaman Alat Lab</h2>
+          <p class="muted">
+            Katalog alat dapat dilihat secara langsung, namun pengajuan peminjaman (<code>POST /v1/loans</code>)
+            dilindungi token mahasiswa.
+          </p>
+          <div class="demo-hint">
+            <span>Akun Demo:</span>
+            <code>mahasiswa1</code> / <code>mhs123</code>
+            <button id="fill-demo-btn" type="button" class="btn-link">Isi Otomatis</button>
+          </div>
+        </div>
+
+        <form id="login-form" class="login-form">
+          <div class="form-group">
+            <label for="login-username">Username</label>
+            <input id="login-username" type="text" placeholder="mahasiswa1" required autocomplete="username" />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input id="login-password" type="password" placeholder="mhs123" required autocomplete="current-password" />
+          </div>
+          <button id="login-submit-btn" type="submit" class="btn btn-primary">Masuk Mahasiswa</button>
+          <div id="login-error" class="alert alert-error hidden"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 3 Tab Utama Aplikasi A -->
+    <nav class="tabs" aria-label="Navigasi Aplikasi A">
+      <button type="button" class="tab-btn active" data-tab="catalog">1. Katalog &amp; Form Peminjaman</button>
+      <button type="button" class="tab-btn" data-tab="requests">
+        2. Daftar Permintaan <span id="requests-count-badge" class="tab-badge">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="detail">3. Detail &amp; Timeline</button>
+    </nav>
+
+    <!-- Global Feedback Banner -->
+    <div id="global-banner" class="alert hidden"></div>
+
+    <!-- TAB 1: Katalog & Form Peminjaman -->
+    <section id="tab-catalog" class="tab-panel active">
+      <div class="split-layout">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Katalog Alat Laboratorium</h3>
+              <p class="muted small">Sumber data langsung dari Aplikasi B via <code>GET /v1/catalog</code></p>
+            </div>
+            <div class="header-actions">
+              <input id="catalog-search" type="search" class="input-sm" placeholder="Cari nama/kode alat..." />
+              <button id="refresh-catalog-btn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+            </div>
+          </div>
+
+          <div id="catalog-error" class="alert alert-error hidden"></div>
+          <div id="catalog-list" class="catalog-grid">
+            <p class="muted">Memuat katalog alat...</p>
+          </div>
+        </div>
+
+        <div class="card sticky-card">
+          <div class="card-header">
+            <div>
+              <h3>Formulir Peminjaman Alat</h3>
+              <p class="muted small">Cek stok gRPC real-time lalu kirim ke antrean asinkron</p>
+            </div>
+          </div>
+
+          <form id="loan-form" class="stack-form">
+            <div class="form-group">
+              <label for="loan-asset-select">Alat Laboratorium</label>
+              <select id="loan-asset-select" required>
+                <option value="">-- Pilih alat dari katalog --</option>
+              </select>
+            </div>
+
+            <div id="selected-asset-preview" class="asset-preview hidden"></div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="loan-quantity">Jumlah Pinjam</label>
+                <input id="loan-quantity" type="number" min="1" max="100" value="1" required />
+              </div>
+              <div class="form-group">
+                <label for="loan-due-at">Batas Pengembalian</label>
+                <input id="loan-due-at" type="datetime-local" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="loan-purpose">Keperluan Peminjaman</label>
+              <input id="loan-purpose" type="text" minlength="3" maxlength="500"
+                placeholder="Mis. Praktikum Sistem Tertanam Modul 3" required />
+            </div>
+
+            <div class="form-group">
+              <label for="loan-notes">Catatan Tambahan (Opsional)</label>
+              <textarea id="loan-notes" rows="2" maxlength="500"
+                placeholder="Mis. Butuh kabel probe dan adaptor daya"></textarea>
+            </div>
+
+            <div id="loan-auth-warning" class="alert alert-warn hidden">
+              Silakan login sebagai mahasiswa (<code>mahasiswa1</code> / <code>mhs123</code>) terlebih dahulu untuk mengajukan pinjaman.
+            </div>
+            <div id="loan-submit-error" class="alert alert-error hidden"></div>
+            <div id="loan-submit-success" class="alert alert-success hidden"></div>
+
+            <button id="loan-submit-btn" type="submit" class="btn btn-primary btn-full">
+              Ajukan Peminjaman
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Daftar Permintaan -->
+    <section id="tab-requests" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Daftar Permintaan Peminjaman</h3>
+            <p class="muted small">Pantau status pengajuan dan klik transaksi untuk melihat timeline event Kafka</p>
+          </div>
+          <div class="header-actions">
+            <select id="requests-status-filter" class="input-sm">
+              <option value="">Semua Status</option>
+              <option value="PENDING">PENDING</option>
+              <option value="PENDING_APPROVAL">PENDING_APPROVAL</option>
+              <option value="APPROVED">APPROVED</option>
+              <option value="HANDED_OVER">HANDED_OVER</option>
+              <option value="REJECTED">REJECTED</option>
+            </select>
+            <button id="refresh-loans-btn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+          </div>
+        </div>
+
+        <div id="loans-error" class="alert alert-error hidden"></div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Transaction ID</th>
+                <th>Correlation ID</th>
+                <th>Alat Lab</th>
+                <th>Qty</th>
+                <th>Keperluan</th>
+                <th>Status</th>
+                <th>Versi</th>
+                <th>Diperbarui</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="loans-table-body">
+              <tr>
+                <td colspan="9" class="muted center">Memuat daftar pengajuan...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Detail & Timeline -->
+    <section id="tab-detail" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Detail Transaksi &amp; Timeline Status</h3>
+            <p class="muted small">
+              <span id="polling-indicator" class="polling-dot"></span>
+              Auto-polling aktif setiap 3 detik (<code>GET /v1/loans/{transaction_id}</code>)
+            </p>
+          </div>
+          <div class="header-actions">
+            <select id="detail-tx-select" class="input-sm">
+              <option value="">-- Pilih Transaction ID --</option>
+            </select>
+            <button id="refresh-detail-btn" type="button" class="btn btn-outline btn-sm">Refresh Sekarang</button>
+          </div>
+        </div>
+
+        <div id="detail-error" class="alert alert-error hidden"></div>
+
+        <div id="detail-empty" class="empty-state">
+          Belum ada transaksi yang dipilih. Ajukan pinjaman baru atau pilih transaksi dari tab <strong>Daftar Permintaan</strong>.
+        </div>
+
+        <div id="detail-content" class="hidden">
+          <div class="detail-meta-grid" id="detail-meta-grid"></div>
+          <hr class="divider" />
+          <h4 class="timeline-heading">Riwayat Perubahan Status (Event Timeline)</h4>
+          <ol id="detail-timeline-list" class="timeline"></ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
