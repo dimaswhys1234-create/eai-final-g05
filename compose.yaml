@@ -77,22 +77,35 @@ services:
   # Placeholder Service Aplikasi (diaktifkan setelah kode & Dockerfile siap)
   # ============================================================================
 
-  # app-a:
-  #   build:
-  #     context: ./app-a
-  #   container_name: eai-app-a
-  #   restart: unless-stopped
-  #   env_file:
-  #     - .env
-  #   ports:
-  #     - "${APP_A_PORT:-8001}:8001"
-  #   depends_on:
-  #     rabbitmq:
-  #       condition: service_healthy
-  #     kafka:
-  #       condition: service_healthy
-  #   networks:
-  #     - eai-net
+  app-a:
+    build:
+      context: .
+      dockerfile: app-a/Dockerfile
+    container_name: eai-app-a
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_A_DB_PATH: /data/app_a.db
+    ports:
+      - "127.0.0.1:${APP_A_PORT:-8001}:8001"
+    volumes:
+      - app-a-data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      app-b:
+        condition: service_healthy
+    networks:
+      - eai-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   app-b:
     build:
@@ -160,5 +173,7 @@ volumes:
     name: eai-rabbitmq-data
   kafka_data:
     name: eai-kafka-data
+  app-a-data:
+    name: eai-app-a-data
   app-b-data:
     name: eai-app-b-data
