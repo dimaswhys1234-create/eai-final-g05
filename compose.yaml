@@ -1,0 +1,151 @@
+# ==============================================================================
+# Docker Compose - Infrastruktur Lokal Final Project EAI Kelompok 5
+# Menjalankan broker RabbitMQ & Apache Kafka (KRaft single-node) pada network
+# `eai-net`, serta menyediakan placeholder layanan aplikasi untuk tahap berikutnya.
+# ==============================================================================
+
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: eai-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-your_rabbitmq_user}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-your_rabbitmq_password}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - eai-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: eai-kafka
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${KAFKA_EXTERNAL_PORT:-29092}:29092"
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,PLAINTEXT_HOST://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:${KAFKA_EXTERNAL_PORT:-29092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx256m}
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - eai-net
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ============================================================================
+  # Placeholder Service Aplikasi (diaktifkan setelah kode & Dockerfile siap)
+  # ============================================================================
+
+  # app-a:
+  #   build:
+  #     context: ./app-a
+  #   container_name: eai-app-a
+  #   restart: unless-stopped
+  #   env_file:
+  #     - .env
+  #   ports:
+  #     - "${APP_A_PORT:-8001}:8001"
+  #   depends_on:
+  #     rabbitmq:
+  #       condition: service_healthy
+  #     kafka:
+  #       condition: service_healthy
+  #   networks:
+  #     - eai-net
+
+  # app-b:
+  #   build:
+  #     context: ./app-b
+  #   container_name: eai-app-b
+  #   restart: unless-stopped
+  #   env_file:
+  #     - .env
+  #   ports:
+  #     - "${APP_B_PORT:-8002}:8002"
+  #   depends_on:
+  #     rabbitmq:
+  #       condition: service_healthy
+  #     kafka:
+  #       condition: service_healthy
+  #   networks:
+  #     - eai-net
+
+  # web-a:
+  #   build:
+  #     context: ./web-a
+  #   container_name: eai-web-a
+  #   restart: unless-stopped
+  #   env_file:
+  #     - .env
+  #   ports:
+  #     - "${WEB_A_PORT:-3000}:3000"
+  #   depends_on:
+  #     - app-a
+  #   networks:
+  #     - eai-net
+
+  # web-b:
+  #   build:
+  #     context: ./web-b
+  #   container_name: eai-web-b
+  #   restart: unless-stopped
+  #   env_file:
+  #     - .env
+  #   ports:
+  #     - "${WEB_B_PORT:-3001}:3001"
+  #   depends_on:
+  #     - app-b
+  #   networks:
+  #     - eai-net
+
+networks:
+  eai-net:
+    name: eai-net
+    driver: bridge
+
+volumes:
+  rabbitmq_data:
+    name: eai-rabbitmq-data
+  kafka_data:
+    name: eai-kafka-data
